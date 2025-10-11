@@ -52,27 +52,37 @@ def lSSW(u0,x0,zs,k0,epsr1,epsr2,dx,Nx,dz,Nz,Nim,Napo,L,A,polar,condG,family,lev
 
 
 def propaWOneStep(Ux,locP,family,level,Nz,nbrT):
+    # --- Initialization ---
+    tmpZ = np.zeros(Nz, dtype=complex)
+    Uxdx = pywt.wavedec(tmpZ, family, 'per', level)
 
-    tmpZ = np.zeros(Nz,dtype='complex')
-    Uxdx = pywt.wavedec(tmpZ,family,'per',level)
-
-    for il in range(level+1):
+    # --- Main computation ---
+    for il in range(level + 1):
         nT = nbrT[il]
         Uxl = Ux[il]
+
+        # Precompute shifted filters for all local patterns at this level
+        locPlt_shifted = [
+            [np.roll(arr, -1) for arr in sublist]
+            for sublist in locP[il]
+        ]
+
         for it in range(nT):
-            locPlt = locP[il][it]
             Uxlm = Uxl[it::nT]
-            for il2 in range(level+1):
+            locPlt_it = locPlt_shifted[it]
+
+            for il2 in range(level + 1):
                 nT2 = nbrT[il2]
-                nzdilate = nT2*Uxlm.size
-                Uxdxldilate = np.zeros(nzdilate,dtype='complex')
+                nzdilate = nT2 * Uxlm.size
+
+                # --- Dilation ---
+                Uxdxldilate = np.zeros(nzdilate, dtype=complex)
                 Uxdxldilate[::nT2] = Uxlm
-                locPltshift = np.zeros_like(locPlt[il2])
-                locPltshift[0:-1:]=locPlt[il2][1::]
-                Uxdx[il2] += convolve(Uxdxldilate,locPltshift,mode='same')
+
+                # --- Convolution ---
+                Uxdx[il2] += convolve(Uxdxldilate, locPlt_it[il2], mode='same', method='auto')
+
     return Uxdx
-
-
 
 
 

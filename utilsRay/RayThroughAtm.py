@@ -135,8 +135,8 @@ def solve_ivp_ray_s_analytic(f, x0=0.0, z0=0.0, theta0_deg=0.0, ds_max=100,
 if __name__ == "__main__":
     # Ray parameters
     f = 3e9          # 3 GHz
-    x0, z0 = 0.0, 10.0
-    theta0_deg = 85.0
+    x0, z0 = 10.0, 100.0
+    theta0_deg = 80.0
     ds_max = 10
 
     # Domain limits

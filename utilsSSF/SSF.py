@@ -2,19 +2,34 @@ import math
 import numpy as np
 from utilsSpace.ground import calculatedTwavenumber,FresnelCoeff, addImageField
 from utilsSSF.transform import FFT, IFFT
-
-
-def waDSSF(u0,x0,zs,k0,epsr1,epsr2,dx,Nx,Nz,Nim,Napo,P,L,A,polar,condG):
+from utilsSSF.propaFreeSpace import propa_FS_narrow_discrete, propa_FS_widediscrete
+from utilsSpace.phaseScreen import phasescreenwide, phasescreennarrow
+from utilsSpace.apodisation import PMLEdgesUp, PMLEdgesUpDown
+from utilsSource.ComplexSourcePoint import CSP
+from tqdm import tqdm
+def waDSSF(u0,x0,zs,k0,epsr1,epsr2,n_grid,dx,dz,Nx,Nz,Nim,Napo,polar,condG):
 
     usave = np.zeros((Nx,Nz),dtype='complex')
     if condG == 'PEC' or condG =='Dielectric':
         usave[0,:] = u0[:-Napo]
+        P = propa_FS_widediscrete(k0, dx, dz, Nim + Nz + Napo)
+        print(P.shape)
+
+        A = PMLEdgesUp(dz, Nz, Napo, slope=0.8)
+
     else:
         usave[0,:] = u0[Napo:-Napo]
+        P = propa_FS_widediscrete(k0, dx, dz, Nz + Napo + Napo)
+        A = PMLEdgesUpDown(dz, Nz, Napo, slope=0.8)
 
     ux = u0
 
-    for ix in range(1,Nx):
+
+
+    for ix in tqdm(range(1,Nx)):
+        n = n_grid[ix,:]
+        L = phasescreenwide(dx, n, k0)
+
         xpos = ix*dx + x0
         thetaI = math.atan(xpos/zs)
         kiz,ktz = calculatedTwavenumber(k0,epsr1,epsr2,thetaI)
@@ -43,11 +58,53 @@ def waDSSF(u0,x0,zs,k0,epsr1,epsr2,dx,Nx,Nz,Nim,Napo,P,L,A,polar,condG):
 
     return usave
 
+def naDSSF(u0,x0,zs,k0,epsr1,epsr2,n_grid,dx,dz,Nx,Nz,Nim,Napo,polar,condG):
+
+    usave = np.zeros((Nx,Nz),dtype='complex')
+    if condG == 'PEC' or condG =='Dielectric':
+        usave[0,:] = u0[:-Napo]
+        P = propa_FS_narrow_discrete(k0, dx, dz, Nim + Nz + Napo)
+        A = PMLEdgesUp(dz, Nz, Napo, slope=0.8)
+    else:
+        usave[0,:] = u0[Napo:-Napo]
+        P = propa_FS_narrow_discrete(k0, dx, dz, Napo + Nz + Napo)
+        A = PMLEdgesUpDown(dz, Nz, Napo, slope=0.8)
+
+    ux = u0
+
+    for ix in tqdm(range(1,Nx)):
+        n = n_grid[ix,:]
+        L = phasescreennarrow(dx, n, k0)
+
+        xpos = ix*dx + x0
+        thetaI = math.atan(xpos/zs)
+        kiz,ktz = calculatedTwavenumber(k0,epsr1,epsr2,thetaI)
+        if condG == 'PEC':
+            R = -1
+            ux = addImageField(ux, Nim, R)
+        elif condG == 'Dielectric':
+            R = FresnelCoeff(epsr1,epsr2,kiz,ktz,polar)
+            ux = addImageField(ux, Nim, R)
+
+
+        Ux = FFT(L*ux)
+        Uxdx = P*Ux
+        uxdxFS = IFFT(Uxdx)
+
+        if condG == 'PEC' or condG=='Dielectric':
+            uxdxFS = uxdxFS[Nim:]
+
+        ux = A*L*uxdxFS
+
+        if condG == 'PEC' or condG == 'Dielectric':
+            usave[ix,:] = ux[:-Napo]
+        else:
+            usave[ix, :] = ux[Napo:-Napo]
+
+
+    return usave
+
 if __name__ == '__main__':
-    from utilsSource.ComplexSourcePoint import CSP
-    from utilsSSF.propaFreeSpace import propa_FS_widediscrete
-    from utilsSpace.phaseScreen import phasescreenwide
-    from utilsSpace.apodisation import HanningWindowUp, HanningWindowUpDown
 
     import matplotlib
     matplotlib.use('MACOSX')
@@ -73,20 +130,17 @@ if __name__ == '__main__':
     Nim = Nz
     Napo = Nz
     # Parameters (Refraction)
-    n = np.ones(Nz+Napo)
+    n = np.ones((Nx,Nz+Napo))
     # Initial field
     u,norm = CSP(xs, zs, w0, x, k0, dz, Nz+Napo)
 
     # Propagation over dx
     uTrue,normp = CSP(xs, zs, w0, x+(Nx-1)*dx, k0, dz, Nz)
 
-    # Compute all the operators beforehand
-    P = propa_FS_widediscrete(k0, dx, dz, Nim+Nz+Napo)
-    L = phasescreenwide(dx,n,k0)
-    A = HanningWindowUp(zmax,dz,Nz,Napo)
+
 
     # Compute the SSF propagation
-    usave = waDSSF(u, x, zs, k0, 1, 1, dx, Nx, Nz, Nim, Napo, P, L, A, polar='TE', condG='PEC')
+    usave = waDSSF(u, x, zs, k0, 1, 1,n, dx, dz, Nx, Nz, Nim, Napo, polar='TE', condG='PEC')
 
     plt.figure()
     plt.plot(20*np.log10(np.abs(uTrue*normp/norm)+1e-15),z,label='True')
@@ -102,7 +156,7 @@ if __name__ == '__main__':
 
     # Second test without ground  = apo up and down for propagation in space
     # Parameters (Refraction)
-    n = np.ones(Napo+Nz + Napo)
+    n = np.ones((Nx,Napo+Nz + Napo))
     # Initial field
     u, norm = CSP(xs, zs, w0, x, k0, dz, Nz + Napo)
     u0 = np.zeros(Napo+Nz+Napo,dtype='complex')
@@ -110,13 +164,9 @@ if __name__ == '__main__':
     # Propagation over dx
     uTrue, normp = CSP(xs, zs, w0, x + (Nx - 1) * dx, k0, dz, Nz)
 
-    # Compute all the operators beforehand
-    P = propa_FS_widediscrete(k0, dx, dz, Napo + Nz + Napo)
-    L = phasescreenwide(dx, n, k0)
-    A = HanningWindowUpDown(zmax, dz, Nz, Napo)
 
     # Compute the SSF propagation
-    usave = waDSSF(u0, x, zs, k0, 1, 1, dx, Nx, Nz, Nim, Napo, P, L, A, polar='TE', condG='None')
+    usave = waDSSF(u0, x, zs, k0, 1, 1,n, dx, dz, Nx, Nz, Nim, Napo, polar='TE', condG='None')
 
     plt.figure()
     plt.plot(20 * np.log10(np.abs(uTrue * normp / norm) + 1e-15), z, label='True')

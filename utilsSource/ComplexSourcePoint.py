@@ -17,6 +17,32 @@ def CSP(xs,zs,w0,x,k0,dz,Nz):
     u = u/norm
     return u, norm
 
+def CSP_tilted(xs, zs, w0, x, k0, dz, Nz, theta_inc_deg=0.0):
+    ''' function that compute the initial reduced field u assuming a CSP as the pattern'''
+    u = np.zeros(Nz, dtype='complex')
+
+    theta_inc = np.deg2rad(theta_inc_deg)
+    # Position of the CSP in the complex plane
+    x0 = 0.5 * k0 * w0 ** 2
+    xpos = x - xs + 1j * x0
+
+    for iz in range(Nz):
+        zpos = iz * dz -zs
+        # Compute the range from the CSP to the point M
+        r2 = xpos ** 2 + zpos ** 2 + 1j * (1e-15)
+        rtilde = np.sqrt(np.abs(r2)) * np.exp(1j * (np.angle(r2) + (1 - np.sign(np.angle(r2))) * np.pi) / 2.0)
+
+        # Reduced field u
+        u[iz] = 1j / (4 * np.sqrt(np.pi * rtilde)) * np.exp(-1j * k0 * rtilde - k0 * x0)
+
+        # Add phase tilt for beam steering
+        u[iz] *= np.exp(-1j*k0*zpos*np.sin(theta_inc))
+
+    norm = np.max(np.abs(u))
+    u = u / norm
+
+    return u, norm
+
 if __name__ == '__main__':
     import matplotlib
     matplotlib.use('MACOSX')

@@ -1,33 +1,42 @@
 from utilsSource.ComplexSourcePoint import CSP
 from utilsSpace.phaseScreen import phasescreenwide
-from utilsSpace.apodisation import HanningWindowUpDown
+from utilsSpace.apodisation import HanningWindowUpDown, PMLEdgesUpDown
 from utilsSSF.SSF import waDSSF
 from utilsSSF.propaFreeSpace import propa_FS_widediscrete
 from utilslSSW.lSSW import lSSW
 import numpy as np
 import time
 import matplotlib
-matplotlib.use('MACOSX')
+
+for backend in ['Qt5Agg', 'TkAgg', 'MacOSX', 'Agg']:
+    try:
+        matplotlib.use(backend, force=True)
+        import matplotlib.pyplot as plt
+
+        print(f"Using backend: {matplotlib.get_backend()}")
+        break
+    except Exception as e:
+        print(f"Failed to use backend {backend}: {e}")
 import matplotlib.pyplot as plt
 
 if __name__ == '__main__':
     c = 3e8
     # Simulation parameters
-    f = 12e9 # Simulation frequency [Hz]
+    f = 6e9 # Simulation frequency [Hz]
     wavelength = c/f
     k0 = 2*np.pi/wavelength
     xmax = 100*1e3 # Maximal range for the simulation - to the end of atm here [m]
-    zmax = 128 # Maximal range around the centered ray for the simulation [m]
+    zmax = 256 # Maximal range around the centered ray for the simulation [m]
     # Source parameters
     xs = - 50 # position of the source in x [m]
     zs = zmax/2 # position of the source in z from the ground [m]
-    w0 = 100*wavelength # width of the CSP
+    w0 = 20*wavelength # width of the CSP
     # Discretization
-    dx = 400*wavelength
-    dz = wavelength
+    dx = 100*wavelength
+    dz = wavelength/2
     Nx = int(xmax/dx)
     Nz = int(zmax/dz)
-    Napo = int(3*Nz)
+    Napo = int(Nz)
     # Source field (CSP placed at [xs,zs] with a width w0)
     x0 = 0
     u,_ = CSP(xs,zs,w0,x0,k0,dz,Nz+Napo)
@@ -39,12 +48,10 @@ if __name__ == '__main__':
     condG = 'None' # condition of the ground [PEC or Dielectric or None]
     epsr1 = 1.0
     epsr2 = 1.0
-    # @TODO add other ground condition [Dielectric]
-    # @TODO we could add the terrain in case of over ground propa
     # Refractive index
     n = np.ones(Napo+Nz+Napo)
     noise = np.random.normal(0, 0.001, Napo+Nz+Napo)
-    n = n + noise
+    n = n #+ noise
 
     # @TODO add other refractive index
     ############################################################################################
@@ -52,8 +59,8 @@ if __name__ == '__main__':
     # Defining the space operator
     L = phasescreenwide(dx,n,k0)
     # Defining the apodisation layer
-    A = HanningWindowUpDown(zmax,dz,Nz,Napo)
-
+    #A = HanningWindowUpDown(zmax,dz,Nz,Napo)
+    A = PMLEdgesUpDown(dz,Nz,Napo,slope=0.8)
     ############################################################################################
 
     # Propagation with SSF
